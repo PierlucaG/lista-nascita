@@ -6,8 +6,8 @@
   var INITIALS = 'P&S';                // shown in the header circle
   var CONTACTS = 'Pierluca o Samantha';        // names shown in the Italian delivery note
   // Money gifts through Revolut. The money button and its explanation stay hidden until both are filled in.
-  var REVOLUT_URL = '';                // e.g. 'https://revolut.me/...' (the link inside the QR code)
-  var REVOLUT_QR = '';                 // image file in this repository, e.g. 'revolut-qr.png'
+  var REVOLUT_URL = 'https://revolut.me/pietrop6f'; // same link as inside the QR code
+  var REVOLUT_QR = 'revolut-qr.png';  // image file in this repository
   var TIMEOUT_MS = 15000;
   var LS_LANG = 'ln_lang';
   var LS_RESA = 'ln_resa';
