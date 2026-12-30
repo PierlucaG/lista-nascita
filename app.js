@@ -5,6 +5,9 @@
   var API_URL = 'https://script.google.com/macros/s/AKfycbyTH3sqC6vCKKcw2L7Azrd4sy1tjGz5U8W_q07KIlI_X6A3yOusi0OzNAsqeQlXKn_KQw/exec';
   var INITIALS = 'P&S';                // shown in the header circle
   var CONTACTS = 'Pierluca o Samantha';        // names shown in the Italian delivery note
+  // Money gifts through Revolut. The money button and its explanation stay hidden until both are filled in.
+  var REVOLUT_URL = '';                // e.g. 'https://revolut.me/...' (the link inside the QR code)
+  var REVOLUT_QR = '';                 // image file in this repository, e.g. 'revolut-qr.png'
   var TIMEOUT_MS = 15000;
   var LS_LANG = 'ln_lang';
   var LS_RESA = 'ln_resa';
@@ -38,6 +41,7 @@
     if (!n || n.length > 40 || /[<>]/.test(n)) return '';
     return n.charAt(0).toLocaleUpperCase() + n.slice(1).toLocaleLowerCase();
   }
+  function moneyEnabled() { return !!(safeUrl(REVOLUT_URL) && REVOLUT_QR); }
   function pick(p, base) { return p[base + '_' + state.lang] || p[base + '_fr'] || ''; }
 
   function api(method, payload) {
@@ -81,6 +85,8 @@
     $('heroMessage').textContent = baby ? fmt(L.introNamed, { prenom: baby }) : custom;
     ['how1', 'how2', 'how3'].forEach(function (k) { $(k).textContent = L[k]; });
     $('howTitle').textContent = L.howTitle;
+    $('howMoney').textContent = L.howMoney;
+    $('howMoney').hidden = !moneyEnabled();
     $('onlyAvailLabel').textContent = L.onlyAvailable;
     $('langSwitch').setAttribute('aria-label', L.langLabel);
     Array.prototype.forEach.call($('langSwitch').querySelectorAll('button'), function (b) {
@@ -156,6 +162,13 @@
     shown.forEach(function (p) { grid.appendChild(card(p, cfg.liste_ouverte !== false)); });
   }
 
+  // Product name, linked to its shop page when the backoffice has a valid URL.
+  function titleNode(p, tag) {
+    var url = safeUrl(p.url), text = pick(p, 'nom');
+    if (!url) return el(tag, { class: 'pname', text: text });
+    return el(tag, { class: 'pname' }, [el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: text })]);
+  }
+
   function card(p, open) {
     var st = status(p);
     var img = safeUrl(p.image_url);
@@ -175,7 +188,7 @@
       thumb,
       el('div', { class: 'card-body' }, [
         el('span', { class: 'shop', text: p.boutique || '' }),
-        el('span', { class: 'pname', text: pick(p, 'nom') }),
+        titleNode(p, 'span'),
         meta.length ? el('span', { class: 'meta', text: meta.join(' · ') }) : null,
         foot
       ])
@@ -184,17 +197,18 @@
 
   // ---- booking sheet ----
   var lastFocus = null;
+  var listStale = false;               // a reservation was made: refresh the list however the sheet is closed
   function closeSheet(reload) {
     $('overlay').hidden = true; $('sheet').textContent = '';
     document.body.style.overflow = '';
     if (lastFocus && lastFocus.focus) lastFocus.focus();
-    if (reload) load();
+    if (reload || listStale) { listStale = false; load(); }
   }
   function head(p) {
     var img = safeUrl(p.image_url);
     return el('div', { class: 'sheet-head' }, [
       img ? el('img', { class: 'thumb', src: img, alt: '', referrerpolicy: 'no-referrer' }) : el('div', { class: 'thumb' }),
-      el('div', {}, [el('span', { class: 'shop', text: p.boutique || '' }), el('div', { class: 'pname', text: pick(p, 'nom') })])
+      el('div', {}, [el('span', { class: 'shop', text: p.boutique || '' }), titleNode(p, 'div')])
     ]);
   }
   function showSheet(nodes) {
@@ -217,6 +231,7 @@
     var hp = el('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true' });
     var err = el('p', { class: 'err', role: 'alert' });
     var submit = el('button', { class: 'btn-primary', type: 'submit', text: t('submit') });
+    var money = moneyEnabled() ? el('button', { class: 'btn-outline', type: 'button', text: t('giveMoney'), 'aria-describedby': 'moneyHint', onclick: function () { send(true); } }) : null;
 
     var kids = [head(p)];
     var form = el('form', { novalidate: 'novalidate' }, [
@@ -238,26 +253,44 @@
       form.appendChild(el('div', { class: 'info', text: fmt(t('deliveryNote'), { contacts: CONTACTS }) }));
     }
     form.appendChild(err);
-    form.appendChild(el('div', { class: 'actions' }, [submit, el('button', { class: 'btn-link', type: 'button', text: t('close'), onclick: function () { closeSheet(false); } })]));
+    form.appendChild(el('div', { class: 'actions' }, [
+      submit, money,
+      money ? el('span', { class: 'hint', id: 'moneyHint', text: t('giveMoneyHint') }) : null,
+      el('button', { class: 'btn-link', type: 'button', text: t('close'), onclick: function () { closeSheet(false); } })
+    ]));
     kids.push(form);
     showSheet(kids);
     name.focus();
 
-    form.addEventListener('submit', function (ev) {
-      ev.preventDefault();
+    form.addEventListener('submit', function (ev) { ev.preventDefault(); send(false); });
+
+    function busy(on, asMoney) {
+      submit.disabled = on;
+      submit.textContent = on && !asMoney ? t('sending') : t('submit');
+      if (!money) return;
+      money.disabled = on;
+      money.textContent = on && asMoney ? t('sending') : t('giveMoney');
+    }
+    // asMoney: reserve, then confirm straight away with the token we get back.
+    function send(asMoney) {
+      if (submit.disabled) return;
       err.textContent = '';
       var n = name.value.trim(), m = email.value.trim();
       if (!n || /[<>]/.test(n) || n.length > 60) { err.textContent = errText({ error: 'invalid_name' }); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { err.textContent = errText({ error: 'invalid_email' }); return; }
-      submit.disabled = true; submit.textContent = t('sending');
+      busy(true, asMoney);
       api('POST', { action: 'reserve', product_id: p.id, produit_id: p.id, quantite: qty, nom: n, email: m, langue: state.lang, website: hp.value })
         .then(function (r) {
-          if (!r || !r.ok) { err.textContent = errText(r); submit.disabled = false; submit.textContent = t('submit'); if (r && (r.error === 'sold_out' || r.error === 'not_enough')) load(); return; }
+          if (!r || !r.ok) { err.textContent = errText(r); busy(false); if (r && (r.error === 'sold_out' || r.error === 'not_enough')) load(); return; }
+          listStale = true;
           saveToken(p, r);
-          showDone(p, n, r);
+          if (!asMoney) { showDone(p, n, r); return; }
+          return confirmMoney(r).then(function (failure) {
+            if (failure) showMoneyRetry(p, n, qty, r, failure); else showMoneyDone(p, n, qty);
+          });
         })
-        .catch(function () { err.textContent = errText({ error: 'network' }); submit.disabled = false; submit.textContent = t('submit'); });
-    });
+        .catch(function () { err.textContent = errText({ error: 'network' }); busy(false); });
+    }
   }
 
   function saveToken(p, r) {
@@ -267,12 +300,66 @@
     lsSet(LS_RESA, JSON.stringify(list.slice(-30)));
   }
 
+  function tickNode() {
+    var tick = el('div', { class: 'tick', 'aria-hidden': 'true' });
+    tick.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    return tick;
+  }
+
+  // ---- money gift ----
+  // Resolves to null when confirmed, otherwise to the error message to show.
+  function confirmMoney(r) {
+    return api('POST', { action: 'confirm', token: r.token })
+      .then(function (x) { return x && x.ok ? null : errText(x); })
+      .catch(function () { return errText({ error: 'network' }); });
+  }
+  function moneyAmount(p, qty) {
+    var v = parseFloat(String(p.prix_indicatif || '').replace(',', '.')) * qty;
+    return v > 0 ? v.toFixed(2).replace(/\.00$/, '').replace('.', ',') : '';
+  }
+  function showMoneyDone(p, name, qty) {
+    var amount = moneyAmount(p, qty);
+    showSheet([head(p), el('div', { class: 'done' }, [
+      tickNode(),
+      el('h2', { text: fmt(t('thanks'), { name: name }) }),
+      el('p', { text: t('moneyDone') }),
+      amount ? el('p', { class: 'amount', text: fmt(t('moneyAmount'), { price: amount }) }) : null,
+      el('img', { class: 'qr', src: REVOLUT_QR, alt: t('qrAlt') }),
+      el('div', { class: 'actions' }, [
+        el('a', { class: 'btn-primary', href: safeUrl(REVOLUT_URL), target: '_blank', rel: 'noopener noreferrer', text: t('openRevolut') }),
+        el('button', { class: 'btn-link', type: 'button', text: t('close'), onclick: function () { closeSheet(true); } })
+      ])
+    ])]);
+  }
+  // Reserved but not confirmed: retry the confirmation only, never a second reservation.
+  function showMoneyRetry(p, name, qty, r, failure) {
+    var info = el('p', { class: 'err', role: 'alert', text: failure });
+    var retry = el('button', { class: 'btn-primary', type: 'button', text: t('retry'), onclick: function () {
+      retry.disabled = cancel.disabled = true; info.textContent = '';
+      confirmMoney(r).then(function (again) {
+        if (!again) { showMoneyDone(p, name, qty); return; }
+        info.textContent = again; retry.disabled = cancel.disabled = false;
+      });
+    } });
+    var cancel = el('button', { class: 'btn-link', type: 'button', text: t('cancelResa'), onclick: function () {
+      retry.disabled = cancel.disabled = true; info.textContent = '';
+      api('POST', { action: 'cancel', token: r.token }).then(function (x) { return x && x.ok ? null : errText(x); })
+        .catch(function () { return errText({ error: 'network' }); })
+        .then(function (e) {
+          if (!e) { closeSheet(true); return; }
+          info.textContent = e; retry.disabled = cancel.disabled = false;
+        });
+    } });
+    showSheet([head(p), el('div', { class: 'done' }, [
+      el('h2', { text: t('moneyRetryTitle') }), el('p', { text: t('moneyRetryText') }), info,
+      el('div', { class: 'actions' }, [retry, cancel])
+    ])]);
+  }
+
   function showDone(p, name, r) {
     var baby = babyName();
     var msg = el('p', { text: baby ? fmt(t('thanksTextNamed'), { prenom: baby }) : t('thanksText') });
     var shop = safeUrl(p.url);
-    var tick = el('div', { class: 'tick', 'aria-hidden': 'true' });
-    tick.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
     var info = el('p', { class: 'err', role: 'alert' });
     var actions = el('div', { class: 'actions' });
     if (shop) actions.appendChild(el('a', { class: 'btn-primary', href: shop, target: '_blank', rel: 'noopener noreferrer', text: fmt(t('goToShop'), { shop: p.boutique || '' }) }));
@@ -290,7 +377,7 @@
     } });
     actions.appendChild(bought); actions.appendChild(cancel);
     actions.appendChild(el('button', { class: 'btn-link', type: 'button', text: t('close'), onclick: function () { closeSheet(true); } }));
-    showSheet([head(p), el('div', { class: 'done' }, [tick, el('h2', { text: fmt(t('thanks'), { name: name }) }), msg, info, actions])]);
+    showSheet([head(p), el('div', { class: 'done' }, [tickNode(), el('h2', { text: fmt(t('thanks'), { name: name }) }), msg, info, actions])]);
   }
 
   // ---- init ----

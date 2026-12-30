@@ -35,6 +35,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .how li { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
 .num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--tint); color: var(--accent-hover); display: grid; place-items: center; font-weight: 600; font-size: 14px; }
 
+.how-money { margin: 8px 0 10px; padding-top: 12px; border-top: 1px solid var(--divider); font-size: 14px; color: var(--text2); }
+
 .status { margin: 24px 0; text-align: center; color: var(--text2); }
 .status:empty { display: none; }
 .btn-outline, .btn-primary { min-height: 44px; padding: 0 20px; border-radius: 999px; font-weight: 600; }
@@ -63,6 +65,10 @@ a.btn-primary { display: inline-flex; align-items: center; justify-content: cent
 .shop { font-size: 12px; color: var(--text2); text-transform: uppercase; letter-spacing: .04em; }
 .card.unavail .shop { color: var(--unavail-text); }
 .pname { font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pname a { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.pname a:hover { color: var(--accent-hover); text-decoration-color: currentColor; }
+.pname a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.card.unavail .pname a { text-decoration-color: currentColor; }
 .meta { font-size: 13px; color: var(--text2); }
 .card.unavail .meta { color: var(--unavail-text); }
 .card-foot { margin-top: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
@@ -100,10 +106,15 @@ a.btn-primary { display: inline-flex; align-items: center; justify-content: cent
 .err:empty { display: none; }
 .actions { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 .actions .btn-outline, .actions .btn-link { width: 100%; }
+.btn-outline:disabled { opacity: .6; cursor: default; }
+.actions .hint { text-align: center; }
 .done { text-align: center; }
 .done .tick { width: 56px; height: 56px; border-radius: 50%; background: var(--tint); color: var(--accent-hover); display: grid; place-items: center; margin: 8px auto 12px; }
 .done h2 { font-size: 24px; margin-bottom: 6px; }
 .done p { color: var(--text2); margin: 0 0 18px; }
+.done p.amount { color: var(--text); font-weight: 600; }
+.done p.err { color: #9B2C2C; }
+.qr { display: block; width: 220px; max-width: 100%; height: auto; margin: 0 auto 18px; border-radius: 12px; }
 
 @media (min-width: 720px) {
   .overlay { align-items: center; }
